@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+
+<title>MONITOR</title>
+
+<style>
+
+*{
+margin:0;
+padding:0;
+box-sizing:border-box;
+font-family:Arial,sans-serif;
+}
+
+body{
+background:#000;
+color:#fff;
+padding:12px;
+}
+
+h1{
+text-align:center;
+margin-bottom:20px;
+letter-spacing:4px;
+}
+
+.panel{
+border:2px solid #fff;
+border-radius:10px;
+padding:15px;
+overflow:hidden;
+}
+
+label{
+display:block;
+margin:15px 0 6px;
+}
+
+input,
+textarea{
+display:block;
+width:100%;
+max-width:100%;
+min-width:0;
+
+background:#000;
+color:#fff;
+
+border:1px solid #fff;
+border-radius:8px;
+
+padding:12px;
+font-size:16px;
+}
+
+input[type="date"]{
+appearance:none;
+-webkit-appearance:none;
+}
+
+textarea{
+min-height:120px;
+resize:vertical;
+}
+
+button{
+background:#000;
+color:#fff;
+border:1px solid #fff;
+border-radius:8px;
+padding:12px;
+font-size:16px;
+cursor:pointer;
+}
+
+.full-btn{
+width:100%;
+margin-top:15px;
+}
+
+.section-title{
+margin:25px 0 10px;
+font-size:22px;
+}
+
+.chart-container{
+border:2px solid #fff;
+border-radius:10px;
+overflow-x:auto;
+overflow-y:hidden;
+-webkit-overflow-scrolling:touch;
+}
+
+#graph{
+display:block;
+background:#000;
+}
+
+.overview-bar{
+margin-top:10px;
+display:flex;
+justify-content:flex-end;
+gap:8px;
+}
+
+.history-item{
+border:1px solid #fff;
+border-radius:8px;
+padding:12px;
+margin-bottom:10px;
+cursor:pointer;
+}
+
+.history-item:active{
+background:#111;
+}
+
+.empty{
+padding:20px;
+text-align:center;
+opacity:.7;
+}
+
+</style>
+</head>
+<body>
+
+<h1>MONITOR</h1>
+
+<div class="panel">
+
+<label>Data</label>
+<input id="date" type="date">
+
+<label>Voto (1-10)</label>
+<input id="score" type="number" min="1" max="10">
+
+<label>Note</label>
+<textarea id="notes"></textarea>
+
+<button class="full-btn" onclick="saveEntry()">
+SALVA GIORNATA
+</button>
+
+</div>
+
+<div class="section-title">
+Grafico
+</div>
+
+<div class="chart-container">
+<svg id="graph"></svg>
+</div>
+
+<div class="overview-bar">
+
+<button onclick="toggleOverview()">
+OVERVIEW
+</button>
+
+<button onclick="zoomOutOverview()">
+-
+</button>
+
+<button onclick="zoomInOverview()">
++
+</button>
+
+</div>
+
+<div class="section-title">
+Storico
+</div>
+
+<div id="history"></div>
+
+<script>
+
+const NORMAL_DAY_WIDTH = 120;
+
+let overviewMode = false;
+let overviewZoom = 12;
+
+const SVG_HEIGHT = 500;
+
+let entries =
+JSON.parse(
+localStorage.getItem("monitorEntries")
+) || [];
+
+function saveStorage(){
+
+localStorage.setItem(
+"monitorEntries",
+JSON.stringify(entries)
+);
+
+}
+
+function formatDate(date){
+
+const d = new Date(date);
+
+const dd =
+String(d.getDate())
+.padStart(2,"0");
+
+const mm =
+String(d.getMonth()+1)
+.padStart(2,"0");
+
+const yy =
+String(d.getFullYear())
+.slice(-2);
+
+return `${dd}/${mm}/${yy}`;
+
+}
+
+function saveEntry(){
+
+const date =
+document.getElementById("date").value;
+
+const score =
+parseInt(
+document.getElementById("score").value
+);
+
+const notes =
+document.getElementById("notes").value;
+
+if(!date){
+alert("Inserisci una data");
+return;
+}
+
+if(score < 1 || score > 10){
+alert("Inserisci un voto da 1 a 10");
+return;
+}
+
+const existing =
+entries.findIndex(
+e => e.date === date
+);
+
+const obj = {
+date,
+score,
+notes
+};
+
+if(existing >= 0){
+entries[existing] = obj;
+}else{
+entries.push(obj);
+}
+
+entries.sort(
+(a,b)=>
+new Date(a.date)
+-
+new Date(b.date)
+);
+
+saveStorage();
+
+document.getElementById("score").value="";
+document.getElementById("notes").value="";
+
+renderHistory();
+renderChart();
+
+}
+
+function deleteEntry(index){
+
+if(
+!confirm(
+"Eliminare questa giornata?"
+)
+){
+return;
+}
+
+entries.splice(index,1);
+
+saveStorage();
+
+renderHistory();
+renderChart();
+
+}
+
+function renderHistory(){
+
+const history =
+document.getElementById("history");
+
+if(entries.length===0){
+
+history.innerHTML =
+'<div class="empty">Nessuna giornata registrata</div>';
+
+return;
+}
+
+history.innerHTML="";
+
+entries.forEach((entry,index)=>{
+
+const div =
+document.createElement("div");
+
+div.className=
+"history-item";
+
+div.innerHTML=`
+
+<div><b>${formatDate(entry.date)}</b></div>
+<div>Voto: ${entry.score}</div>
+<div>${entry.notes || ""}</div>
+
+`;
+
+div.onclick=()=>{
+deleteEntry(index);
+};
+
+history.appendChild(div);
+
+});
+
+}
+
+function toggleOverview(){
+
+overviewMode =
+!overviewMode;
+
+renderChart();
+
+}
+
+function zoomInOverview(){
+
+if(!overviewMode) return;
+
+overviewZoom =
+Math.min(
+overviewZoom + 2,
+40
+);
+
+renderChart();
+
+}
+
+function zoomOutOverview(){
+
+if(!overviewMode) return;
+
+overviewZoom =
+Math.max(
+overviewZoom - 2,
+3
+);
+
+renderChart();
+
+}
+
+function svgEl(tag){
+
+return document.createElementNS(
+"http://www.w3.org/2000/svg",
+tag
+);
+
+}
+
+function renderChart(){
+
+const svg =
+document.getElementById("graph");
+
+const LEFT = 60;
+const TOP = 25;
+const GRAPH_HEIGHT = 300;
+
+const AXIS_Y =
+TOP + GRAPH_HEIGHT;
+
+const currentDayWidth =
+overviewMode
+?
+overviewZoom
+:
+NORMAL_DAY_WIDTH;
+
+const displayCount =
+overviewMode
+?
+Math.max(
+entries.length,
+100
+)
+:
+entries.length;
+
+const width =
+Math.max(
+window.innerWidth,
+LEFT +
+(displayCount+2)
+*
+currentDayWidth
+);
+
+svg.setAttribute(
+"width",
+width
+);
+
+svg.setAttribute(
+"height",
+SVG_HEIGHT
+);
+
+svg.innerHTML="";
+
+const axisX = svgEl("line");
+
+axisX.setAttribute("x1",LEFT);
+axisX.setAttribute("y1",AXIS_Y);
+axisX.setAttribute("x2",width-10);
+axisX.setAttribute("y2",AXIS_Y);
+axisX.setAttribute("stroke","white");
+
+svg.appendChild(axisX);
+
+const axisY = svgEl("line");
+
+axisY.setAttribute("x1",LEFT);
+axisY.setAttribute("y1",TOP);
+axisY.setAttribute("x2",LEFT);
+axisY.setAttribute("y2",AXIS_Y);
+axisY.setAttribute("stroke","white");
+
+svg.appendChild(axisY);
+
+for(let i=1;i<=10;i++){
+
+const y =
+TOP +
+GRAPH_HEIGHT -
+((i-1)/9)
+*
+GRAPH_HEIGHT;
+
+const t =
+svgEl("text");
+
+t.textContent=i;
+
+t.setAttribute("x",25);
+
+t.setAttribute("y",y+5);
+
+t.setAttribute("fill","white");
+
+t.setAttribute(
+"font-size",
+"16"
+);
+
+svg.appendChild(t);
+
+}
+
+let prev = null;
+
+entries.forEach((entry,index)=>{
+
+const x =
+LEFT +
+currentDayWidth *
+(index+1);
+
+const y =
+TOP +
+GRAPH_HEIGHT -
+(
+((entry.score-1)/9)
+*
+GRAPH_HEIGHT
+);
+
+if(prev){
+
+const diff =
+Math.round(
+(
+new Date(entry.date)
+-
+new Date(prev.date)
+)
+/
+86400000
+);
+
+if(diff===1){
+
+const line =
+svgEl("line");
+
+line.setAttribute(
+"x1",
+prev.x
+);
+
+line.setAttribute(
+"y1",
+prev.y
+);
+
+line.setAttribute(
+"x2",
+x
+);
+
+line.setAttribute(
+"y2",
+y
+);
+
+line.setAttribute(
+"stroke",
+"white"
+);
+
+line.setAttribute(
+"stroke-width",
+"2"
+);
+
+svg.appendChild(line);
+
+}
+
+}
+
+const dot =
+svgEl("circle");
+
+dot.setAttribute(
+"cx",
+x
+);
+
+dot.setAttribute(
+"cy",
+y
+);
+
+dot.setAttribute(
+"r",
+5
+);
+
+dot.setAttribute(
+"fill",
+"white"
+);
+
+svg.appendChild(dot);
+
+const label =
+svgEl("text");
+
+label.textContent =
+formatDate(entry.date);
+
+label.setAttribute(
+"x",
+x-12
+);
+
+label.setAttribute(
+"y",
+AXIS_Y+60
+);
+
+label.setAttribute(
+"fill",
+"white"
+);
+
+label.setAttribute(
+"font-size",
+overviewMode
+?
+"10"
+:
+"16"
+);
+
+label.setAttribute(
+"transform",
+`rotate(-45 ${x-12} ${AXIS_Y+60})`
+);
+
+svg.appendChild(label);
+
+prev = {
+x,
+y,
+date:entry.date
+};
+
+});
+
+}
+
+renderHistory();
+renderChart();
+
+</script>
+
+</body>
+</html>
